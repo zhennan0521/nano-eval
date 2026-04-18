@@ -108,8 +108,22 @@ class BaseSGLangEngine:
         os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
         logger.info(f"Initializing Engine (TP={self.engine_args['tp_size']})...")
 
-        # 1. Start SGLang Engine
-        self.llm = sgl.Engine(**self.engine_args, **self.spec_args)
+        # Patch signal.signal so SGLang doesn't crash in Ray worker threads
+        import signal
+        _original_signal = signal.signal
+        def _safe_signal(signum, handler):
+            try:
+                return _original_signal(signum, handler)
+            except ValueError:
+                # "signal only works in main thread" — safe to ignore
+                return None
+        signal.signal = _safe_signal
+
+        try:
+            # 1. Start SGLang Engine
+            self.llm = sgl.Engine(**self.engine_args, **self.spec_args)
+        finally:
+            signal.signal = _original_signal
         
         # 2. Load Tokenizer (Useful for chat templates in both modes)
         try:
@@ -148,6 +162,14 @@ class BaseSGLangEngine:
         Wraps generation with a fallback mechanism for incompatible params.
         Shared by both Online and Offline modes.
         """
+        # Normalize param keys across SGLang versions
+        params = dict(params)
+        if "max_tokens" in params and "max_new_tokens" not in params:
+            params["max_new_tokens"] = params.pop("max_tokens")
+        # Strip keys that are not SGLang SamplingParams
+        for k in ("chat_template_kwargs", "__system_prompt"):
+            params.pop(k, None)
+
         try:
             return await self.llm.async_generate(prompt, params)
         except Exception as e:

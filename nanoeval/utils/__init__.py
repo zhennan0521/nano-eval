@@ -8,13 +8,17 @@ from .task import (
     prepare_eval_input,
     resolve_task_file,
 )
+from .wandb import finish_wandb, init_wandb, log_metrics
 
 __all__ = [
     "TASK_TO_JSONL",
     "configure_logger",
     "discover_task_names",
     "expand_records_for_pass_k",
+    "finish_wandb",
+    "init_wandb",
     "load_jsonl_records",
+    "log_metrics",
     "parse_task_names",
     "parse_task_pass_k",
     "prepare_eval_input",
